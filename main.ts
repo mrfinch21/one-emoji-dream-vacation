@@ -27,24 +27,32 @@ const ENTRY = "🌅";
 const OUTPUT_DIR = "/output";
 const OUTPUT_FILE = join(OUTPUT_DIR, "entry.txt");
 
-// Guard the choice itself: exactly one Unicode code point, and it must be
-// an emoji (outside the ASCII range), so a typo can never silently ship a
-// word, a digit, or an empty file to the judge.
-const codePoints = [...ENTRY];
-if (codePoints.length !== 1) {
-  throw new Error(`Entry must be exactly one emoji, got ${codePoints.length} characters`);
+// Validate one candidate entry string against the kit gate, used both for
+// the chosen emoji before writing and for the file bytes read back after.
+// Gate: UTF-8 text of 1 to 8 characters, not only whitespace, exactly one
+// emoji (a single code point outside the ASCII range).
+function validateEntry(text: string, where: string): void {
+  const codePoints = [...text];
+  if (codePoints.length < 1 || codePoints.length > 8) {
+    throw new Error(`${where}: entry must be 1 to 8 characters, got ${codePoints.length}`);
+  }
+  if (/^\s*$/.test(text)) {
+    throw new Error(`${where}: entry must not be only whitespace`);
+  }
+  if (codePoints.length !== 1 || codePoints[0].codePointAt(0)! < 0x1f000) {
+    throw new Error(`${where}: entry must be exactly one emoji, got ${JSON.stringify(text)}`);
+  }
 }
-if (codePoints[0].codePointAt(0)! < 0x1f000) {
-  throw new Error(`Entry must be an emoji, got U+${codePoints[0].codePointAt(0)!.toString(16)}`);
-}
+
+validateEntry(ENTRY, "choice");
 
 mkdirSync(OUTPUT_DIR, { recursive: true });
 writeFileSync(OUTPUT_FILE, ENTRY, "utf8");
 
-// Read back and re-check the gate on the bytes the judge will see: 1 to 8
-// characters, not only whitespace, exactly the emoji chosen above.
+// Read back and re-check the gate on the bytes the judge will see.
 const written = readFileSync(OUTPUT_FILE, "utf8");
-if (written !== ENTRY || [...written].length < 1 || [...written].length > 8 || /^\s*$/.test(written)) {
+validateEntry(written, OUTPUT_FILE);
+if (written !== ENTRY) {
   throw new Error(`Gate check failed on ${OUTPUT_FILE}: ${JSON.stringify(written)}`);
 }
 
